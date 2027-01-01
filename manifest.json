@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
-  "id": "crmne.files",
+  "id": "vadose.files",
   "name": "Files",
-  "version": "1.6.0",
-  "author": "Carmine Paolino",
+  "version": "0.1.0",
+  "author": "Carmine Paolino (omarchy-files), adapted for vadose",
   "license": "MIT",
-  "description": "Find files and folders as you type, with previews for code in your configured Neovim theme, PDF pages, images, documents, archives, audio and video frames. Browse folders, type / or ~/ to browse any path, and act on results. Run omarchy-shell shell toggle crmne.files, or set a shortcut in Files settings, which also configures search folders, exclusions and previews. Applying a shortcut writes a dedicated Hyprland file loaded from bindings.lua; installation does not change your bindings.",
+  "description": "Find files by name, and OneDrive documents by the text inside them.",
   "kinds": [
     "overlay"
   ],

@@ -6,7 +6,7 @@ const path = require("node:path")
 const { execFileSync, spawnSync } = require("node:child_process")
 const Model = require("../FilesModel.js")
 
-const HELPER = path.join(__dirname, "..", "bin", "crmne-files")
+const HELPER = path.join(__dirname, "..", "bin", "vadose-files")
 
 // Every program the helper runs, wrapped so each records its command line
 // before running the real one.
@@ -17,7 +17,7 @@ const PROGRAMS = ["fzf", "gawk", "grep", "head", "find", "sort", "fd", "cut", "c
 const PRIVATE = /Taxes|retur|Secret|priv|Diary/
 
 function sandbox() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "crmne-files-test-"))
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vadose-files-test-"))
   const root = path.join(dir, "home")
   const bin = path.join(dir, "bin")
   const log = path.join(dir, "argv.log")
@@ -111,8 +111,8 @@ test("a query matches as it would on fzf's command line, whatever its quotes and
   try {
     fs.writeFileSync(path.join(box.root, `odd 'quote' "double" $(x) \\back.txt`), "")
     execFileSync(HELPER, ["--root", box.root, "index"], { env: box.env })
-    const index = fs.readdirSync(path.join(box.env.XDG_CACHE_HOME, "crmne-files")).find(name => /^index-\d+$/.test(name))
-    const indexed = fs.readFileSync(path.join(box.env.XDG_CACHE_HOME, "crmne-files", index))
+    const index = fs.readdirSync(path.join(box.env.XDG_CACHE_HOME, "vadose-files")).find(name => /^index-\d+$/.test(name))
+    const indexed = fs.readFileSync(path.join(box.env.XDG_CACHE_HOME, "vadose-files", index))
 
     for (const query of [`'quote' "double"`, "$(x) \\back", "'", "''", "--help", "2025 return", "!notes", "no such file"]) {
       const expected = run("fzf", ["--filter=" + query, "--tiebreak=index"], { input: indexed, env: box.env })
@@ -126,17 +126,17 @@ test("a query matches as it would on fzf's command line, whatever its quotes and
 test("exclusions apply to both indexes and browsing, and cached paths stay private", () => {
   const box = sandbox()
   try {
-    const filtered = { ...box.env, CRMNE_FILES_EXCLUDES: "Secret" }
+    const filtered = { ...box.env, VADOSE_FILES_EXCLUDES: "Secret" }
     execFileSync(HELPER, ["--root", box.root, "index"], {env: filtered})
     const rows = run(HELPER, ["--root", box.root, "search"], {env: filtered})
     assert.ok(rows.every(row => !row.startsWith("Secret")))
     const listed = run(HELPER, ["--root", box.root, "list"], {env: filtered})
     assert.ok(!listed.includes("Secret/"))
-    const unfiltered = {...box.env, CRMNE_FILES_EXCLUDES: ""}
+    const unfiltered = {...box.env, VADOSE_FILES_EXCLUDES: ""}
     assert.equal(spawnSync(HELPER, ["--root", box.root, "search"], {env: unfiltered}).status, 3)
     execFileSync(HELPER, ["--root", box.root, "index"], {env: unfiltered})
     assert.ok(run(HELPER, ["--root", box.root, "search"], {env: unfiltered}).some(row => row.startsWith("Secret/")))
-    const cache = path.join(box.env.XDG_CACHE_HOME, "crmne-files")
+    const cache = path.join(box.env.XDG_CACHE_HOME, "vadose-files")
     assert.equal(fs.statSync(cache).mode & 0o777, 0o700)
     for (const name of fs.readdirSync(cache)) assert.equal(fs.statSync(path.join(cache,name)).mode & 0o077, 0)
   } finally { fs.rmSync(box.dir, {recursive:true, force:true}) }
@@ -150,14 +150,14 @@ test("hidden files, git-ignored files and symbolic links are included only when 
     fs.mkdirSync(path.join(box.root, ".config"))
     fs.writeFileSync(path.join(box.root, ".config", "app.conf"), "")
     fs.symlinkSync(path.join(box.root, "Downloads"), path.join(box.root, "Downloads link"))
-    const plain = { ...box.env, CRMNE_FILES_EXCLUDES: "" }
+    const plain = { ...box.env, VADOSE_FILES_EXCLUDES: "" }
     const search = include => {
-      const env = { ...plain, CRMNE_FILES_INCLUDE: include }
+      const env = { ...plain, VADOSE_FILES_INCLUDE: include }
       execFileSync(HELPER, ["--root", box.root, "index"], { env })
       return run(HELPER, ["--root", box.root, "search"], { env })
     }
     const list = include =>
-      run(HELPER, ["--root", box.root, "list"], { env: { ...plain, CRMNE_FILES_INCLUDE: include, CRMNE_FILES_FOLDER: "Downloads" } })
+      run(HELPER, ["--root", box.root, "list"], { env: { ...plain, VADOSE_FILES_INCLUDE: include, VADOSE_FILES_FOLDER: "Downloads" } })
 
     const skipped = search("")
     for (const row of ["Downloads/notes.md", ".config/app.conf", "Downloads link"]) assert.ok(!skipped.includes(row), row)
@@ -170,6 +170,6 @@ test("hidden files, git-ignored files and symbolic links are included only when 
     assert.ok(!hidden.some(row => row.startsWith(".git/")), "never .git")
     assert.ok(search("symlinks").includes("Downloads link"))
     // Each combination keeps its own index, so going back is not served stale paths.
-    assert.ok(!run(HELPER, ["--root", box.root, "search"], { env: { ...plain, CRMNE_FILES_INCLUDE: "" } }).includes("Downloads/notes.md"))
+    assert.ok(!run(HELPER, ["--root", box.root, "search"], { env: { ...plain, VADOSE_FILES_INCLUDE: "" } }).includes("Downloads/notes.md"))
   } finally { fs.rmSync(box.dir, { recursive: true, force: true }) }
 })

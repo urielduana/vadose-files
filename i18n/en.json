@@ -84,7 +84,7 @@
   "preview.videoHint": "Drag to preview another frame. Enter opens the full video.",
   "preview.videoPixelLimit": "Video exceeds the preview pixel limit.",
   "settings.applyShortcut": "Apply shortcut to Hyprland",
-  "settings.applyShortcutHelp": "Apply will bind %1, create ~/.config/hypr/crmne-files.lua and load it from bindings.lua. Conflicting shortcuts are rejected. Backups are kept; failed validation restores the previous files.",
+  "settings.applyShortcutHelp": "Apply will bind %1, create ~/.config/hypr/vadose-files.lua and load it from bindings.lua. Conflicting shortcuts are rejected. Backups are kept; failed validation restores the previous files.",
   "settings.backToSearch": "‹ Back to search",
   "settings.error.excludesCount": "Use at most 64 excluded folder names or patterns.",
   "settings.error.excludesItem": "Each exclusion must be a nonempty single-line name or pattern.",

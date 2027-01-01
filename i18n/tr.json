@@ -84,7 +84,7 @@
   "preview.videoHint": "Başka bir kareyi önizlemek için sürükleyin. Enter tam videoyu açar.",
   "preview.videoPixelLimit": "Video, önizleme piksel sınırını aşıyor.",
   "settings.applyShortcut": "Kısayolu Hyprland'e uygula",
-  "settings.applyShortcutHelp": "Uygula dediğinizde %1 kısayolu atanır, ~/.config/hypr/crmne-files.lua oluşturulur ve bindings.lua içinden yüklenir. Çakışan kısayollar reddedilir. Yedekler tutulur; doğrulama başarısız olursa önceki dosyalar geri yüklenir.",
+  "settings.applyShortcutHelp": "Uygula dediğinizde %1 kısayolu atanır, ~/.config/hypr/vadose-files.lua oluşturulur ve bindings.lua içinden yüklenir. Çakışan kısayollar reddedilir. Yedekler tutulur; doğrulama başarısız olursa önceki dosyalar geri yüklenir.",
   "settings.backToSearch": "‹ Aramaya dön",
   "settings.error.excludesCount": "En fazla 64 dışlanan klasör adı veya kalıp kullanın.",
   "settings.error.excludesItem": "Dışlanan her öğe boş olmayan tek satırlık bir ad veya kalıp olmalıdır.",

@@ -255,26 +255,26 @@ test("a summon payload can point the search at another absolute folder", () => {
 })
 
 test("the search and Open With calls keep what was typed off the command line", () => {
-  const search = Model.searchCommand("/plugin/bin/crmne-files", HOME, "tax 2025", "Documents")
-  assert.deepEqual(search.command, ["/plugin/bin/crmne-files", "--root", HOME, "search"])
-  assert.deepEqual(search.environment, { CRMNE_FILES_QUERY: "tax 2025", CRMNE_FILES_FOLDER: "Documents" })
+  const search = Model.searchCommand("/plugin/bin/vadose-files", HOME, "tax 2025", "Documents")
+  assert.deepEqual(search.command, ["/plugin/bin/vadose-files", "--root", HOME, "search"])
+  assert.deepEqual(search.environment, { VADOSE_FILES_QUERY: "tax 2025", VADOSE_FILES_FOLDER: "Documents" })
 
-  const listing = Model.searchCommand("/plugin/bin/crmne-files", HOME, "", "Documents")
-  assert.deepEqual(listing.command, ["/plugin/bin/crmne-files", "--root", HOME, "list"])
-  assert.deepEqual(listing.environment, { CRMNE_FILES_QUERY: "", CRMNE_FILES_FOLDER: "Documents" })
+  const listing = Model.searchCommand("/plugin/bin/vadose-files", HOME, "", "Documents")
+  assert.deepEqual(listing.command, ["/plugin/bin/vadose-files", "--root", HOME, "list"])
+  assert.deepEqual(listing.environment, { VADOSE_FILES_QUERY: "", VADOSE_FILES_FOLDER: "Documents" })
 
   assert.deepEqual(Model.searchCommand("h", HOME, "", "").command, ["h", "--root", HOME, "search"])
 
   const typed = Model.searchCommand("h", HOME, "/etc/ho", "Documents")
   assert.deepEqual(typed.command, ["h", "browse"])
-  assert.deepEqual(typed.environment, { CRMNE_FILES_QUERY: "ho", CRMNE_FILES_FOLDER: "/etc/" })
+  assert.deepEqual(typed.environment, { VADOSE_FILES_QUERY: "ho", VADOSE_FILES_FOLDER: "/etc/" })
   // "~/" is the real home, even while a demo root is searched.
   assert.deepEqual(Model.searchCommand("h", "/tmp/demo", "~/Code/", "", HOME).environment,
-    { CRMNE_FILES_QUERY: "", CRMNE_FILES_FOLDER: "/home/demo/Code/" })
+    { VADOSE_FILES_QUERY: "", VADOSE_FILES_FOLDER: "/home/demo/Code/" })
 
-  const apps = Model.appsCommand("/plugin/bin/crmne-files", "/home/demo/Documents/taxes.pdf")
-  assert.deepEqual(apps.command, ["/plugin/bin/crmne-files", "apps"])
-  assert.deepEqual(apps.environment, { CRMNE_FILES_PATH: "/home/demo/Documents/taxes.pdf" })
+  const apps = Model.appsCommand("/plugin/bin/vadose-files", "/home/demo/Documents/taxes.pdf")
+  assert.deepEqual(apps.command, ["/plugin/bin/vadose-files", "apps"])
+  assert.deepEqual(apps.environment, { VADOSE_FILES_PATH: "/home/demo/Documents/taxes.pdf" })
 })
 
 

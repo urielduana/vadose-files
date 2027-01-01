@@ -71,7 +71,7 @@ Item {
     if (!root.active || audio.running || !root.result.audio) return
     playbackFailed = false
     stoppingAudio = false
-    audio.environment = {CRMNE_FILES_PATH: path, CRMNE_FILES_ROOT: searchRoot, CRMNE_FILES_POSITION: String(position)}
+    audio.environment = {VADOSE_FILES_PATH: path, VADOSE_FILES_ROOT: searchRoot, VADOSE_FILES_POSITION: String(position)}
     audio.running = true
   }
   function seek(value) {
@@ -99,7 +99,7 @@ Item {
       reader.serial = root.serial
       reader.key = root.cacheKey()
       var cached = root.cache[reader.key]
-      reader.environment = {CRMNE_FILES_PATH: root.path, CRMNE_FILES_ROOT: root.searchRoot, CRMNE_FILES_PAGE: String(root.page), CRMNE_FILES_POSITION: String(root.position), CRMNE_FILES_FINGERPRINT: cached ? cached.fingerprint : ""}
+      reader.environment = {VADOSE_FILES_PATH: root.path, VADOSE_FILES_ROOT: root.searchRoot, VADOSE_FILES_PAGE: String(root.page), VADOSE_FILES_POSITION: String(root.position), VADOSE_FILES_FINGERPRINT: cached ? cached.fingerprint : ""}
       reader.running = true
     }
   }

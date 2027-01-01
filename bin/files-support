@@ -15,9 +15,9 @@ import sys
 import tempfile
 import time
 
-DEFAULT_SHORTCUT = 'SUPER + CTRL + ALT + SPACE'
-COMMAND = 'omarchy-shell shell toggle crmne.files'
-INCLUDE = 'dofile(os.getenv("HOME") .. "/.config/hypr/crmne-files.lua")'
+DEFAULT_SHORTCUT = 'SUPER + B'
+COMMAND = 'omarchy-shell shell toggle vadose.files'
+INCLUDE = 'dofile(os.getenv("HOME") .. "/.config/hypr/vadose-files.lua")'
 
 # What the index can include beyond plain files and folders, in saved order.
 INCLUDE_KINDS = ('hidden', 'gitignored', 'symlinks')
@@ -29,10 +29,10 @@ class SupportError(ValueError):
         self.fmt_args = list(fmt_args)
 
 def settings_path():
-    return Path(os.environ.get('XDG_CONFIG_HOME', str(Path.home()/'.config'))) / 'crmne-files/settings.json'
+    return Path(os.environ.get('XDG_CONFIG_HOME', str(Path.home()/'.config'))) / 'vadose-files/settings.json'
 
 def defaults():
-    return dict(root=str(Path.home()), excludes=['go', 'Android'], shortcut=DEFAULT_SHORTCUT, preview=True, include=[])
+    return dict(root=str(Path.home()), excludes=['go', 'Android', 'node_modules'], shortcut=DEFAULT_SHORTCUT, preview=True, include=[])
 
 def load():
     p = settings_path()
@@ -86,13 +86,13 @@ def hypr(*args):
 
 def apply_shortcut(value):
     main = Path.home()/'.config/hypr/bindings.lua'
-    dedicated = main.with_name('crmne-files.lua')
+    dedicated = main.with_name('vadose-files.lua')
     if not main.is_file(): raise SupportError('settings.error.missingBindings', 'This setup requires ~/.config/hypr/bindings.lua.')
     if hypr('configerrors'): raise SupportError('settings.error.hyprConfigErrors', 'Fix the existing Hyprland configuration errors before applying a shortcut.')
     old_main = main.read_text()
     old_dedicated = dedicated.read_text() if dedicated.exists() else None
     # Only migrate the exact Files command, preserving hardware Search bindings.
-    pattern = r'^o\.bind\("([A-Z0-9 +]+)", "Find files", "omarchy-shell shell toggle crmne\.files"\)\s*$'
+    pattern = r'^o\.bind\("([A-Z0-9 +]+)", "Find files", "omarchy-shell shell toggle vadose\.files"\)\s*$'
     owned = []
     migrated_lines = set()
     for line in old_main.splitlines():
@@ -147,6 +147,16 @@ def save(data):
     atomic_write(settings_path(), json.dumps(config, indent=2)+'\n')
     return config
 
+def looks_secret(path):
+    """The same rule files-content uses to decide what it never reads."""
+    from importlib.machinery import SourceFileLoader
+    import types
+    module = types.ModuleType('files_content')
+    SourceFileLoader('files_content', str(Path(__file__).with_name('files-content'))).exec_module(module)
+    try: relative = path.relative_to(Path.home())
+    except ValueError: relative = path
+    return module.is_secret(relative)
+
 def preview(path, root, playback=False):
     import preview_formats as formats
     import signal
@@ -160,6 +170,8 @@ def preview(path, root, playback=False):
     if not p.is_absolute() or not p.resolve().is_relative_to(Path(root).resolve()):
         return dict(kind='metadata', messageKey='preview.outsideRoot', message='Preview outside the search folder is disabled.')
     info = p.lstat()
+    if looks_secret(p):
+        return dict(kind='metadata', name=p.name, size=info.st_size, modified=time.strftime('%Y-%m-%d %H:%M', time.localtime(info.st_mtime)), message='Preview is off for password and recovery files.')
     result = dict(kind='metadata', name=p.name, size=info.st_size, modified=time.strftime('%Y-%m-%d %H:%M', time.localtime(info.st_mtime)))
     if stat.S_ISDIR(info.st_mode):
         if playback: raise SupportError('preview.notAudioFile', 'Not an audio file.')
@@ -190,16 +202,16 @@ def preview(path, root, playback=False):
         except OSError:
             fingerprint += ':no-theme'
         result['fingerprint'] = fingerprint
-        if not playback and os.environ.get('CRMNE_FILES_FINGERPRINT') == fingerprint:
+        if not playback and os.environ.get('VADOSE_FILES_FINGERPRINT') == fingerprint:
             result['unchanged'] = True
             return result
         ext = p.suffix.lower()
-        position=float(os.environ.get('CRMNE_FILES_POSITION','0'))
+        position=float(os.environ.get('VADOSE_FILES_POSITION','0'))
         if not 0<=position<=8640000:raise SupportError('preview.invalidMediaPosition', 'Invalid media position.')
         if playback:
             if ext not in formats.MEDIA or actual.st_size>2*1024*1024*1024:raise SupportError('preview.unsupportedAudio', 'Unsupported audio preview.')
             return formats.play(f,ext,position)
-        page=max(1,min(int(os.environ.get('CRMNE_FILES_PAGE','1')),100000))
+        page=max(1,min(int(os.environ.get('VADOSE_FILES_PAGE','1')),100000))
         result.update(formats.decode(f,ext,actual.st_size,page,position,p.name))
     return result
 
@@ -208,7 +220,7 @@ if __name__ == '__main__':
         action = sys.argv[1]
         if action == 'load': result = load()
         elif action == 'save': result = save(json.loads(sys.stdin.read(16385)))
-        elif action in ('preview', 'play'): result = preview(os.environ['CRMNE_FILES_PATH'], os.environ['CRMNE_FILES_ROOT'], action == 'play')
+        elif action in ('preview', 'play'): result = preview(os.environ['VADOSE_FILES_PATH'], os.environ['VADOSE_FILES_ROOT'], action == 'play')
         else: raise ValueError('Unknown action')
         print(json.dumps(dict(ok=True, result=result)))
     except Exception as error:

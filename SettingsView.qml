@@ -118,7 +118,7 @@ FocusScope {
         width: parent.width; wrapMode: Text.Wrap; textFormat: Text.PlainText
         color: Commons.Color.menu.text; opacity: 0.7; font.pixelSize: Style.font.caption
         text: root.applyShortcut
-          ? root.strings.t("settings.applyShortcutHelp", "Apply will bind %1, create ~/.config/hypr/crmne-files.lua and load it from bindings.lua. Conflicting shortcuts are rejected. Backups are kept; failed validation restores the previous files.").arg(shortcut.text)
+          ? root.strings.t("settings.applyShortcutHelp", "Apply will bind %1, create ~/.config/hypr/vadose-files.lua and load it from bindings.lua. Conflicting shortcuts are rejected. Backups are kept; failed validation restores the previous files.").arg(shortcut.text)
           : root.strings.t("settings.noShortcutHelp", "No shortcut is installed automatically. Enable the option above to apply this binding.")
       }
       Toggle { fontFamily: root.fontFamily; width: parent.width; label: root.strings.t("settings.showPreviews", "Show file previews"); checked: root.previewEnabled; onClicked: root.previewEnabled = !root.previewEnabled }

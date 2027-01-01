@@ -136,8 +136,12 @@ function rowsFromOutput(home, text, removed) {
   var rows = []
   for (var i = 0; i < lines.length; i++) {
     var line = lines[i]
+    // \u0001 marks a document found by the text inside it.
+    var inside = line.charAt(0) === "\u0001"
+    if (inside) line = line.slice(1)
     if (!line || line === "/") continue
     var item = itemFor(home, line)
+    if (inside) item.detail = "text inside  ·  " + item.detail
     if (gone[item.path]) continue
     rows.push(item)
   }
@@ -370,7 +374,7 @@ function commandFor(actionId, item, options) {
   return null
 }
 
-// `crmne-files apps` output: id, name, icon, default flag per line. The
+// `vadose-files apps` output: id, name, icon, default flag per line. The
 // default handler comes first and is marked.
 function parseApps(text) {
   var out = []
@@ -436,14 +440,14 @@ function searchCommand(helper, home, query, scope, userHome) {
   if (typed) {
     return {
       command: [helper, "browse"],
-      environment: { CRMNE_FILES_QUERY: typed.name, CRMNE_FILES_FOLDER: typed.folder }
+      environment: { VADOSE_FILES_QUERY: typed.name, VADOSE_FILES_FOLDER: typed.folder }
     }
   }
   return {
     command: [helper, "--root", home, (!query && scope) ? "list" : "search"],
     environment: {
-      CRMNE_FILES_QUERY: String(query || ""),
-      CRMNE_FILES_FOLDER: String(scope || "")
+      VADOSE_FILES_QUERY: String(query || ""),
+      VADOSE_FILES_FOLDER: String(scope || "")
     }
   }
 }
@@ -453,7 +457,7 @@ function searchCommand(helper, home, query, scope, userHome) {
 function appsCommand(helper, path) {
   return {
     command: [helper, "apps"],
-    environment: { CRMNE_FILES_PATH: String(path || "") }
+    environment: { VADOSE_FILES_PATH: String(path || "") }
   }
 }
 

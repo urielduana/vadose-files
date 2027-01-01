@@ -1,17 +1,18 @@
 #!/bin/bash
 
-# Index, search, and list files under $HOME for the crmne.files overlay.
+# Index, search, and list files under $HOME for the vadose.files overlay.
 #
-#   crmne-files [--root DIR] <command>    search DIR instead of $HOME
-#   crmne-files index [max-age-seconds]   rebuild the index if missing or older
-#   crmne-files search                    fuzzy-match the index, best first
-#   crmne-files list                      a folder's children, folders first
-#   crmne-files browse                    any absolute folder's children, filtered
-#   crmne-files apps                      applications that open a file
+#   vadose-files [--root DIR] <command>    search DIR instead of $HOME
+#   vadose-files index [max-age-seconds]   rebuild the index if missing or older
+#   vadose-files cloud [max-age-seconds]   list ~/OneDrive and read its documents
+#   vadose-files search                    fuzzy-match the index, best first
+#   vadose-files list                      a folder's children, folders first
+#   vadose-files browse                    any absolute folder's children, filtered
+#   vadose-files apps                      applications that open a file
 #
-# The rest comes in the environment, never as arguments: CRMNE_FILES_QUERY
-# holds the query, CRMNE_FILES_FOLDER the folder to search or list, and
-# CRMNE_FILES_PATH the file apps looks up. CRMNE_FILES_INCLUDE lists, one per
+# The rest comes in the environment, never as arguments: VADOSE_FILES_QUERY
+# holds the query, VADOSE_FILES_FOLDER the folder to search or list, and
+# VADOSE_FILES_PATH the file apps looks up. VADOSE_FILES_INCLUDE lists, one per
 # line, what the index and folder lists include beyond plain files and
 # folders: hidden, gitignored, symlinks. Process arguments can be read by
 # other users on the same machine, a process's environment only by its owner,
@@ -27,9 +28,9 @@ umask 077
 # Folders skipped by name anywhere under $HOME, on top of hidden files and
 # everything .gitignore excludes unless the settings include them.
 EXCLUDES=(go Android)
-if [[ ${CRMNE_FILES_EXCLUDES+x} ]]; then
+if [[ ${VADOSE_FILES_EXCLUDES+x} ]]; then
   EXCLUDES=()
-  while IFS= read -r name; do [[ -z $name ]] || EXCLUDES+=("$name"); done <<<"$CRMNE_FILES_EXCLUDES"
+  while IFS= read -r name; do [[ -z $name ]] || EXCLUDES+=("$name"); done <<<"$VADOSE_FILES_EXCLUDES"
 fi
 
 # Hidden entries, files a .gitignore excludes, and symbolic links are skipped
@@ -43,7 +44,7 @@ while IFS= read -r name; do
     *) continue ;;
   esac
   included+="-$name"
-done < <(printf '%s\n' "${CRMNE_FILES_INCLUDE:-}" | LC_ALL=C sort -u)
+done < <(printf '%s\n' "${VADOSE_FILES_INCLUDE:-}" | LC_ALL=C sort -u)
 
 # Results returned for one search, and children shown for one folder.
 LIMIT=200
@@ -58,15 +59,48 @@ if [[ ${1:-} == --root ]]; then
 fi
 
 # $HOME keeps the plain index; any other root gets one of its own.
-cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/crmne-files"
+cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/vadose-files"
 index="$cache_dir/index"
 [[ $root == "$HOME" ]] || index="$cache_dir/index-$(printf '%s' "$root" | cksum | cut -d' ' -f1)"
 
 # Different exclusion settings must never reuse an incompatible index.
-if [[ ${CRMNE_FILES_EXCLUDES+x} ]]; then
-  index="$index-excludes-$(printf '%s' "$CRMNE_FILES_EXCLUDES" | sha256sum | cut -c1-16)"
+if [[ ${VADOSE_FILES_EXCLUDES+x} ]]; then
+  index="$index-excludes-$(printf '%s' "$VADOSE_FILES_EXCLUDES" | sha256sum | cut -c1-16)"
 fi
 index+=$included
+
+# Everything below a folder as "mtime<tab>path", newest first, so an empty search lists what changed last and
+# fzf breaks score ties in favour of recent files. Names holding a newline are dropped: the index is one path
+# per line. gawk reads each time itself, so no file name lands on a command line.
+listing() {
+  local where=$1; shift
+  fd --type f --type d "${INCLUDE[@]}" "$@" --print0 . "$where" |
+    gawk -l filefuncs 'BEGIN { RS = "\0"; ORS = "\0" } stat($0, st) == 0 { sub(/^\.\//, ""); print st["mtime"] "\t" $0 }' |
+    gawk 'BEGIN { RS = "\0"; ORS = "\n" } index($0, "\n") || /\t$/ { next } { print }' |
+    LC_ALL=C sort -t $'\t' -k1,1rn
+}
+
+# The list of ~/OneDrive, and the words inside its documents. Slow, so it runs in the background. An unmounted
+# or unreadable folder keeps the last good list.
+build_cloud() {
+  [[ $root == "$HOME" ]] || return 0
+  mkdir -p "$cache_dir" && chmod 700 "$cache_dir" || return 1
+  exec 8>"$index.cloud.lock"
+  flock -n 8 || { echo busy; return 0; }
+  local age=999999 excludes=() name tmp
+  [[ -s $index.cloud ]] && age=$(($(date +%s) - $(stat --format %Y "$index.cloud")))
+  if ((age >= ${1:-0})); then
+    for name in "${EXCLUDES[@]}"; do excludes+=(--exclude "$name"); done
+    cd "$HOME" || return 1
+    tmp=$(mktemp "$cache_dir/cloud.XXXXXX") || return 1
+    if [[ -n $(ls -A OneDrive 2>/dev/null) ]]; then
+      echo "0	OneDrive/" >"$tmp"
+      listing OneDrive "${excludes[@]}" | LC_ALL=C sort -m -t $'\t' -k1,1rn - "$tmp" -o "$tmp"
+    fi
+    if (($(wc -l <"$tmp") > 1)); then mv -f "$tmp" "$index.cloud"; echo cloud built; else rm -f -- "$tmp"; fi
+  fi
+  "${BASH_SOURCE[0]%/*}/files-content" update "${1:-0}"
+}
 
 build_index() {
   mkdir -p "$cache_dir" || return 1
@@ -91,17 +125,15 @@ build_index() {
   local tmp
   tmp=$(mktemp "$cache_dir/index.XXXXXX") || return 1
 
-  # Newest first, so an empty search lists what changed last and fzf breaks
-  # score ties in favour of recent files. Names holding a newline are dropped:
-  # the index is one path per line. gawk reads each time itself, so no file
-  # name lands on a command line the way it would through xargs stat.
+  # ~/OneDrive comes from its own list: asking the cloud for every folder takes minutes after a restart.
   cd "$root" || return 1
-  fd --type f --type d "${INCLUDE[@]}" "${excludes[@]}" --print0 . |
-    gawk -l filefuncs 'BEGIN { RS = "\0"; ORS = "\0" } stat($0, st) == 0 { print st["mtime"] "\t" $0 }' |
-    LC_ALL=C sort -z -t $'\t' -k1,1rn |
-    gawk 'BEGIN { RS = "\0"; ORS = "\n" }
-      index($0, "\n") { next }
-      { sub(/^[0-9]+\t(\.\/)?/, ""); if ($0 != "") print }' >"$tmp"
+  local cloud=()
+  if [[ $root == "$HOME" ]]; then
+    excludes+=(--exclude /OneDrive)
+    [[ -s $index.cloud ]] && cloud=("$index.cloud")
+  fi
+  listing . "${excludes[@]}" | LC_ALL=C sort -m -t $'\t' -k1,1rn - "${cloud[@]}" |
+    gawk '{ sub(/^[0-9]+\t/, ""); print }' >"$tmp"
 
   mv -f "$tmp" "$index"
   echo built
@@ -109,13 +141,40 @@ build_index() {
 
 # fzf reads the query from its environment, quoted for its option parser.
 filter() {
-  local query=${CRMNE_FILES_QUERY:-}
+  local query=${VADOSE_FILES_QUERY:-}
   local quoted=${query//\'/\'\\\'\'}
-  FZF_DEFAULT_OPTS="${FZF_DEFAULT_OPTS:-} --filter='$quoted'" fzf --tiebreak=index
+  FZF_DEFAULT_OPTS="${FZF_DEFAULT_OPTS:-} --filter='$quoted'" fzf --tiebreak=index "$@"
+}
+
+# Names holding what was typed, then documents whose text holds it (marked with \001), then looser name matches.
+# The best names come first, and the rest of them after the documents, so neither group hides the other.
+ranked() {
+  local candidates text=""
+  candidates=$(mktemp "$cache_dir/search.XXXXXX") || return 1
+  # A search stopped by the next keystroke leaves no copy behind either.
+  trap 'rm -f -- "$cache_dir/search.$$"' EXIT
+  mv -f -- "$candidates" "$cache_dir/search.$$" && candidates="$cache_dir/search.$$"
+  cat >"$candidates"
+  [[ $root == "$HOME" ]] && text=$("${BASH_SOURCE[0]%/*}/files-content" search 2>/dev/null)
+  {
+    filter --exact --delimiter=/ --nth=-1 <"$candidates" | head -n "$LIMIT" | sed 's/^/n/'
+    [[ -z $text ]] || sed 's/^/t/' <<<"$text"
+    filter --exact <"$candidates" | head -n "$LIMIT" | sed 's/^/f/'
+    filter <"$candidates" | head -n "$LIMIT" | sed 's/^/f/'
+  } | gawk -v limit="$LIMIT" -v lead=12 '
+      { kind = substr($0, 1, 1); path = substr($0, 2); if (kind != "t") path = ENVIRON["VADOSE_FILES_PREFIX"] path }
+      path in seen { next }
+      { seen[path] = 1 }
+      kind == "n" { if (++names <= lead) print path; else late[++l] = path; next }
+      kind == "t" { print "\001" path; next }
+      { late[++l] = path }
+      END { for (i = 1; i <= l && i <= limit; i++) print late[i] }' |
+    head -n "$LIMIT"
+  rm -f -- "$candidates"
 }
 
 search() {
-  local query=${CRMNE_FILES_QUERY:-} folder=${CRMNE_FILES_FOLDER:-}
+  local query=${VADOSE_FILES_QUERY:-} folder=${VADOSE_FILES_FOLDER:-}
   [[ -s $index ]] || exit 3
 
   # Nothing typed: the newest files. Folders are left out here because their
@@ -127,18 +186,16 @@ search() {
   fi
 
   if [[ -z $folder ]]; then
-    filter <"$index" | head -n "$LIMIT"
+    ranked <"$index"
     return 0
   fi
 
   # Scoped: match against the part below the folder only, so the folder's own
   # name does not make every entry match, then put the prefix back.
-  local -x CRMNE_FILES_PREFIX="${folder%/}/"
-  LC_ALL=C gawk 'BEGIN { p = ENVIRON["CRMNE_FILES_PREFIX"] }
+  local -x VADOSE_FILES_PREFIX="${folder%/}/"
+  LC_ALL=C gawk 'BEGIN { p = ENVIRON["VADOSE_FILES_PREFIX"] }
     substr($0, 1, length(p)) == p && length($0) > length(p) { print substr($0, length(p) + 1) }' "$index" |
-    filter |
-    head -n "$LIMIT" |
-    gawk '{ print ENVIRON["CRMNE_FILES_PREFIX"] $0 }'
+    ranked
 }
 
 # The current folder's children, folders first, then by name, folders with a
@@ -157,9 +214,9 @@ children() {
 }
 
 list() {
-  local folder=${CRMNE_FILES_FOLDER:-}
+  local folder=${VADOSE_FILES_FOLDER:-}
   folder=${folder%/}
-  local -x CRMNE_FILES_PREFIX="$folder/"
+  local -x VADOSE_FILES_PREFIX="$folder/"
   local dir="$root/$folder"
   [[ -d $dir ]] || exit 4
 
@@ -170,29 +227,29 @@ list() {
   for name in "${EXCLUDES[@]}"; do excludes+=(--exclude "$name"); done
   children --type d --type f "${INCLUDE[@]}" "${excludes[@]}" |
     head -n "$LIST_LIMIT" |
-    gawk '{ print ENVIRON["CRMNE_FILES_PREFIX"] $0 }'
+    gawk '{ print ENVIRON["VADOSE_FILES_PREFIX"] $0 }'
 }
 
-# A typed path such as /etc/ho: everything in CRMNE_FILES_FOLDER, absolute and
-# anywhere on the system, whose name matches CRMNE_FILES_QUERY. Nothing is
+# A typed path such as /etc/ho: everything in VADOSE_FILES_FOLDER, absolute and
+# anywhere on the system, whose name matches VADOSE_FILES_QUERY. Nothing is
 # excluded, symbolic links are listed so /bin and /lib can be followed, and
 # hidden entries appear once the typed name starts with a dot, as in a shell.
 # A name typed in full comes first, and a folder typed with nothing after its
 # slash leads with itself, so Enter on a pasted path opens what it names.
 browse() {
-  local folder=${CRMNE_FILES_FOLDER:-} query=${CRMNE_FILES_QUERY:-}
+  local folder=${VADOSE_FILES_FOLDER:-} query=${VADOSE_FILES_QUERY:-}
   [[ $folder == /* ]] || exit 4
-  local -x CRMNE_FILES_PREFIX="${folder%/}/" CRMNE_FILES_NAME=$query
+  local -x VADOSE_FILES_PREFIX="${folder%/}/" VADOSE_FILES_NAME=$query
   cd "$folder" 2>/dev/null || exit 4
   local hidden=()
   [[ $query == .* ]] && hidden=(--hidden)
   if [[ -z $query ]]; then
-    [[ $CRMNE_FILES_PREFIX == / ]] || printf '%s\n' "$CRMNE_FILES_PREFIX"
+    [[ $VADOSE_FILES_PREFIX == / ]] || printf '%s\n' "$VADOSE_FILES_PREFIX"
     children --type d --type f --type l --no-ignore | head -n "$LIST_LIMIT" |
-      gawk '{ print ENVIRON["CRMNE_FILES_PREFIX"] $0 }'
+      gawk '{ print ENVIRON["VADOSE_FILES_PREFIX"] $0 }'
   else
     children --type d --type f --type l --no-ignore "${hidden[@]}" | filter | head -n "$LIMIT" |
-      gawk 'BEGIN { n = ENVIRON["CRMNE_FILES_NAME"]; p = ENVIRON["CRMNE_FILES_PREFIX"] }
+      gawk 'BEGIN { n = ENVIRON["VADOSE_FILES_NAME"]; p = ENVIRON["VADOSE_FILES_PREFIX"] }
         $0 == n || $0 == n "/" { print p $0; next }
         { rest[++count] = $0 }
         END { for (i = 1; i <= count; i++) print p rest[i] }'
@@ -211,7 +268,7 @@ desktop_file() {
 }
 
 apps() {
-  local path=${CRMNE_FILES_PATH:?CRMNE_FILES_PATH} mime="" default id file name icon hidden
+  local path=${VADOSE_FILES_PATH:?VADOSE_FILES_PATH} mime="" default id file name icon hidden
   # What xdg-mime query filetype runs here, reading the file on stdin so its
   # name stays off file's command line. Only regular files are read: opening
   # a pipe would wait forever, and nothing opens one anyway.
@@ -243,12 +300,13 @@ apps() {
 
 case "${1:-}" in
   index) build_index "${2:-}" ;;
+  cloud) build_cloud "${2:-0}" ;;
   search) search ;;
   list) list ;;
   browse) browse ;;
   apps) apps ;;
   *)
-    echo "Usage: crmne-files [--root DIR] index [max-age] | search | list | browse | apps" >&2
+    echo "Usage: vadose-files [--root DIR] index [max-age] | cloud [max-age] | search | list | browse | apps" >&2
     exit 2
     ;;
 esac

@@ -24,7 +24,7 @@ class SupportTests(unittest.TestCase):
         self.env.stop(); self.temp.cleanup()
     def preview(self, path, **extra):
         result = subprocess.run([str(HELPER), 'preview'], capture_output=True, text=True, timeout=10,
-                                env=dict(os.environ, CRMNE_FILES_PATH=str(path), CRMNE_FILES_ROOT=str(self.home), **extra))
+                                env=dict(os.environ, VADOSE_FILES_PATH=str(path), VADOSE_FILES_ROOT=str(self.home), **extra))
         return json.loads(result.stdout)
     def test_text_is_bounded_and_plain(self):
         p = self.home/'test.txt'; p.write_bytes(b'<script>bad()</script>\x1b\0')
@@ -50,7 +50,7 @@ class SupportTests(unittest.TestCase):
         p=self.home/'pages.pdf'
         Image.new('RGB',(200,200),'red').save(p,save_all=True,append_images=[Image.new('RGB',(200,200),'blue')])
         first=self.preview(p)['result']
-        second=self.preview(p,CRMNE_FILES_PAGE='2')['result']
+        second=self.preview(p,VADOSE_FILES_PAGE='2')['result']
         self.assertEqual(first['kind'],'pdf');self.assertEqual(first['pages'],2)
         self.assertEqual(second['page'],2);self.assertNotEqual(first['image'],second['image'])
     def test_audio_metadata_and_explicit_playback(self):
@@ -64,7 +64,7 @@ class SupportTests(unittest.TestCase):
         self.assertAlmostEqual(result['result']['duration'],0.1,places=2)
         # SDL's dummy audio driver exercises decoding and playback without sound.
         played=subprocess.run([str(HELPER),'play'],capture_output=True,text=True,timeout=8,
-            env=dict(os.environ,CRMNE_FILES_PATH=str(p),CRMNE_FILES_ROOT=str(self.home),SDL_AUDIODRIVER='dummy'))
+            env=dict(os.environ,VADOSE_FILES_PATH=str(p),VADOSE_FILES_ROOT=str(self.home),SDL_AUDIODRIVER='dummy'))
         self.assertEqual(played.returncode,0,played.stdout+played.stderr)
     def test_video_frame_preview(self):
         p=self.home/'frames.avi'
@@ -74,7 +74,7 @@ class SupportTests(unittest.TestCase):
         result=self.preview(p)
         self.assertTrue(result['ok'],result);self.assertEqual(result['result']['kind'],'video')
         self.assertTrue(result['result']['image'].startswith('data:image/png;base64,'))
-        second=self.preview(p,CRMNE_FILES_POSITION='1')['result']
+        second=self.preview(p,VADOSE_FILES_POSITION='1')['result']
         self.assertNotEqual(result['result']['image'],second['image'])
     def test_office_and_archive_text_without_extraction(self):
         import zipfile
@@ -118,10 +118,10 @@ class SupportTests(unittest.TestCase):
         self.assertEqual(result['language'],'python')
         self.assertEqual(''.join(t[1] for t in result['tokens']),source)
         self.assertIn('keyword',[t[0] for t in result['tokens']])
-        cached=self.preview(p,CRMNE_FILES_FINGERPRINT=result['fingerprint'])['result']
+        cached=self.preview(p,VADOSE_FILES_FINGERPRINT=result['fingerprint'])['result']
         self.assertTrue(cached['unchanged']);self.assertNotIn('tokens',cached)
         p.write_text('print("changed")')
-        changed=self.preview(p,CRMNE_FILES_FINGERPRINT=result['fingerprint'])['result']
+        changed=self.preview(p,VADOSE_FILES_FINGERPRINT=result['fingerprint'])['result']
         self.assertNotIn('unchanged',changed);self.assertIn('changed',changed['text'])
     def test_neovim_ignores_user_config_and_preserves_unicode(self):
         config=self.home/'.config/nvim/init.lua';config.parent.mkdir(parents=True)
@@ -146,7 +146,7 @@ class SupportTests(unittest.TestCase):
         self.assertEqual(result['background'],'#112233')
         self.assertIn('#123456',[t[2] for t in result['tokens'] if t[0]=='string'])
         write_theme('#abcdef')
-        result2=self.preview(p,CRMNE_FILES_FINGERPRINT=result['fingerprint'])['result']
+        result2=self.preview(p,VADOSE_FILES_FINGERPRINT=result['fingerprint'])['result']
         self.assertNotIn('unchanged',result2)
         self.assertIn('#abcdef',[t[2] for t in result2['tokens'] if t[0]=='string'])
     def test_missing_neovim_keeps_plain_text(self):
@@ -175,7 +175,7 @@ class SupportTests(unittest.TestCase):
             with self.assertRaises(ValueError): support.shortcut(value)
     def binding(self):
         p=self.home/'.config/hypr/bindings.lua';p.parent.mkdir(parents=True)
-        p.write_text('o.bind("SUPER + CTRL + ALT + SPACE", "Find files", "omarchy-shell shell toggle crmne.files")\n-- Keep this\n')
+        p.write_text('o.bind("SUPER + CTRL + ALT + SPACE", "Find files", "omarchy-shell shell toggle vadose.files")\n-- Keep this\n')
         return p
     def test_conflict_preserves_config(self):
         p=self.binding();before=p.read_bytes()
@@ -189,7 +189,7 @@ class SupportTests(unittest.TestCase):
             support.apply_shortcut('SUPER + P');support.apply_shortcut('SUPER + P')
         self.assertEqual(p.read_text().count(support.INCLUDE),1)
         self.assertIn('-- Keep this',p.read_text());self.assertNotIn('o.bind(',p.read_text())
-        self.assertIn('SUPER + P',p.with_name('crmne-files.lua').read_text())
+        self.assertIn('SUPER + P',p.with_name('vadose-files.lua').read_text())
     def test_failed_reload_rolls_back(self):
         p=self.binding();before=p.read_bytes();calls=0
         def hypr(*args):
@@ -200,7 +200,7 @@ class SupportTests(unittest.TestCase):
                 return '' if calls==1 else 'syntax error'
             return ''
         with patch.object(support,'hypr',hypr),self.assertRaises(ValueError):support.apply_shortcut('SUPER + P')
-        self.assertEqual(before,p.read_bytes());self.assertFalse(p.with_name('crmne-files.lua').exists())
+        self.assertEqual(before,p.read_bytes());self.assertFalse(p.with_name('vadose-files.lua').exists())
     def test_translation_keys_on_messages_and_errors(self):
         outside=self.preview(Path('/etc/passwd'))['result']
         self.assertEqual(outside['messageKey'],'preview.outsideRoot')

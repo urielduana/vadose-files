@@ -65,8 +65,13 @@ def run(args, source, limit=2*1024*1024, seconds=3, prefix=False):
 def png(data):
     return 'data:image/png;base64,'+base64.b64encode(data).decode()
 
-def thumbnail(source):
-    from PIL import Image, ImageOps
+def thumbnail(source, ext):
+    try:
+        from PIL import Image, ImageOps
+    except ImportError:  # no python-pillow here: ImageMagick, told the format so that it never guesses one
+        kind={'.jpg':'jpeg','.tif':'tiff'}.get(ext,ext[1:])
+        limits=['-limit','memory','256MiB','-limit','map','256MiB','-limit','disk','0','-limit','area','16MP','-limit','width','16KP','-limit','height','16KP']
+        return png(run(['magick',*limits,kind+':-[0]','-auto-orient','-thumbnail','512x512>','-strip','png:-'],source))
     import warnings
     Image.MAX_IMAGE_PIXELS=16_000_000
     warnings.simplefilter('error',Image.DecompressionBombWarning)
@@ -208,7 +213,7 @@ def highlighted(text, name):
 def decode(source, ext, size, page=1, position=0, name=""):
     if ext in RASTER:
         if size>8*1024*1024:return dict(messageKey='preview.imageSizeLimit',message='Image exceeds the 8 MiB preview limit.')
-        return dict(kind='image',image=thumbnail(io.BytesIO(source.read(8*1024*1024+1))))
+        return dict(kind='image',image=thumbnail(source,ext))
     if ext in MEDIA:
         if size>2*1024*1024*1024:return dict(messageKey='preview.mediaSizeLimit',message='Media exceeds the 2 GiB preview limit.')
         return media_info(source,ext,position)

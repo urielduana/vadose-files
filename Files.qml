@@ -16,7 +16,7 @@ Item {
   property var shell: null
   property var manifest: null
 
-  readonly property string pluginId: (root.manifest && root.manifest.id) || "crmne.files"
+  readonly property string pluginId: (root.manifest && root.manifest.id) || "vadose.files"
   Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
   readonly property var tr: ({
     locale: strings.language,
@@ -30,13 +30,13 @@ Item {
   property string home: Quickshell.env("HOME")
   // Where "~/" in a typed path points, whatever folder is being searched.
   readonly property string userHome: Quickshell.env("HOME")
-  readonly property string helper: decodeURIComponent(String(Qt.resolvedUrl("bin/crmne-files")).replace(/^file:\/\//, ""))
+  readonly property string helper: decodeURIComponent(String(Qt.resolvedUrl("bin/vadose-files")).replace(/^file:\/\//, ""))
   readonly property int resultLimit: 200
   // Rebuild the index on open once it is older than this many seconds.
   readonly property int indexMaxAge: 60
 
   readonly property string supportHelper: decodeURIComponent(String(Qt.resolvedUrl("bin/files-support")).replace(/^file:\/\//, ""))
-  property var preferences: ({root: Quickshell.env("HOME"), excludes: ["go", "Android"], shortcut: "SUPER + CTRL + ALT + SPACE", preview: true, include: []})
+  property var preferences: ({root: Quickshell.env("HOME"), excludes: ["go", "Android", "node_modules"], shortcut: "SUPER + B", preview: true, include: []})
   property bool settingsVisible: false
   property bool demoRoot: false
   readonly property bool showPreview: preferences.preview && !settingsVisible && panel.width >= Style.space(900)
@@ -236,7 +236,7 @@ Item {
   }
 
   // Read-only snapshot for scripts and tests:
-  // omarchy-shell shell call crmne.files state ""
+  // omarchy-shell shell call vadose.files state ""
   function state() {
     return JSON.stringify({
       opened: root.opened,
@@ -267,7 +267,7 @@ Item {
 
   // The saved search settings, as the helper reads them.
   function searchEnvironment() {
-    return {CRMNE_FILES_EXCLUDES: root.preferences.excludes.join("\n"), CRMNE_FILES_INCLUDE: root.preferences.include.join("\n")}
+    return {VADOSE_FILES_EXCLUDES: root.preferences.excludes.join("\n"), VADOSE_FILES_INCLUDE: root.preferences.include.join("\n")}
   }
 
   function refreshIndex() {
@@ -275,6 +275,13 @@ Item {
     indexProc.environment = root.searchEnvironment()
     indexProc.command = [root.helper, "--root", root.home, "index", String(root.indexMaxAge)]
     indexProc.running = true
+    // The list of ~/OneDrive and the words inside its documents: at most hourly, at the lowest priority.
+    // It runs detached, so it outlives the window, and one run at a time.
+    if (root.home === root.userHome && !root.demoRoot)
+      Quickshell.execDetached({
+        command: ["ionice", "-c", "3", "nice", "-n", "19", root.helper, "cloud", "3600"],
+        environment: root.searchEnvironment()
+      })
   }
 
   function setQuery(text) {
@@ -790,7 +797,7 @@ Item {
     visible: root.opened
     anchors { top: true; bottom: true; left: true; right: true }
     color: "transparent"
-    WlrLayershell.namespace: "crmne-files"
+    WlrLayershell.namespace: "omarchy-menu"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
     exclusionMode: ExclusionMode.Ignore
